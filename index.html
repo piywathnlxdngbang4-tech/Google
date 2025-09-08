@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ตัวอย่างเว็บแสดง IP</title>
+
+  <!-- ใช้ Tailwind CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gradient-to-r from-slate-900 to-indigo-950 min-h-screen flex items-center justify-center text-gray-100">
+
+  <main class="max-w-lg w-full bg-white/10 rounded-2xl shadow-2xl p-6">
+    <h1 class="text-2xl font-bold mb-2">ยินดีต้อนรับ 👋</h1>
+    <p class="text-sm text-gray-300 mb-4">เว็บนี้จะแสดง IP ของคุณ และส่งข้อมูลเข้ารหัสไปยัง Telegram (ไม่เปิดเผย IP จริง)</p>
+
+    <div class="bg-black/40 p-4 rounded-xl mb-4">
+      <div class="text-xs text-gray-400">ไอพีของคุณ</div>
+      <div id="ip" class="font-mono text-lg">กำลังโหลด...</div>
+    </div>
+
+    <div class="bg-black/40 p-4 rounded-xl mb-4">
+      <div class="text-xs text-gray-400">รายละเอียดอุปกรณ์</div>
+      <pre id="details" class="mt-2 text-sm overflow-x-auto"></pre>
+    </div>
+
+    <button id="sendBtn" class="w-full py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 font-semibold">ส่งเข้ารหัสไป Telegram</button>
+    <p id="status" class="text-sm text-gray-300 mt-3"></p>
+  </main>
+
+<script>
+(async function(){
+  const ipEl = document.getElementById('ip');
+  const detailsEl = document.getElementById('details');
+  const statusEl = document.getElementById('status');
+  const sendBtn = document.getElementById('sendBtn');
+
+  // ตั้งค่า BOT TOKEN + CHAT ID
+  // ⚠️ ถ้าใช้จริงอย่าใส่ตรงนี้ ให้ทำฝั่ง server เพื่อป้องกันการโดนขโมย
+  const BOT_TOKEN = "7846442943:AAGosWAcifsiWaoFKEacf0G3BeGqnpXU7fc";
+  const CHAT_ID = "6811713542";
+
+  let visitor = null;
+
+  async function getVisitor(){
+    try{
+      const res = await fetch("https://ipapi.co/json/");
+      const data = await res.json();
+      visitor = {
+        ip: data.ip,
+        city: data.city,
+        region: data.region,
+        country: data.country_name,
+        org: data.org,
+        timezone: data.timezone,
+        userAgent: navigator.userAgent,
+        language: navigator.language,
+        url: location.href,
+        timestamp: new Date().toISOString()
+      };
+      ipEl.textContent = visitor.ip;
+      detailsEl.textContent = JSON.stringify(visitor, null, 2);
+    }catch(e){
+      ipEl.textContent = "ไม่สามารถโหลด IP ได้";
+      detailsEl.textContent = e.message;
+    }
+  }
+
+  // ฟังก์ชัน hash IP (ซ่อนค่า)
+  async function hashIP(ip){
+    const enc = new TextEncoder().encode(ip);
+    const buf = await crypto.subtle.digest("SHA-256", enc);
+    return Array.from(new Uint8Array(buf)).map(b=>b.toString(16).padStart(2,"0")).join("");
+  }
+
+  sendBtn.addEventListener("click", async ()=>{
+    if(!visitor){ statusEl.textContent="ไม่มีข้อมูล"; return; }
+    statusEl.textContent="กำลังเข้ารหัสและส่ง...";
+
+    try{
+      // เข้ารหัส IP
+      const ipHash = await hashIP(visitor.ip);
+
+      // เตรียมข้อความ
+      const text = `🔒 ผู้เข้าชมใหม่\n\nIP (hashed): ${ipHash}\nประเทศ: ${visitor.country}\nเมือง: ${visitor.city}\nเวลา: ${visitor.timestamp}\nBrowser: ${visitor.userAgent}`;
+
+      // ส่งไป Telegram (⚠️ วิธีนี้ไม่ปลอดภัยถ้าเปิดเว็บจริง — token จะรั่ว)
+      const resp = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
+        method:"POST",
+        headers:{ "Content-Type":"application/json" },
+        body: JSON.stringify({ chat_id: CHAT_ID, text })
+      });
+      const j = await resp.json();
+      if(j.ok){
+        statusEl.textContent="✅ ส่งข้อมูล (แบบเข้ารหัส) เรียบร้อย";
+      }else{
+        statusEl.textContent="❌ ส่งล้มเหลว: " + JSON.stringify(j);
+      }
+    }catch(err){
+      statusEl.textContent="ข้อผิดพลาด: " + err.message;
+    }
+  });
+
+  getVisitor();
+})();
+</script>
+</body>
+</html>
